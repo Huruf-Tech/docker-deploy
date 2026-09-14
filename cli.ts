@@ -25,6 +25,13 @@ export const deploymentVersionSchema = e.object({
   patch: e.number(),
 });
 
+export const deploymentLogEnvConfigSchema = e.object({
+  dockerCompose: e.string(),
+  envPaths: e.array(e.string()).min(1),
+  preShell: e.optional(e.string()),
+  postShell: e.optional(e.string()),
+});
+
 export const deploymentLogEnvSchema = e.object({
   buildArgs: e.optional(e.array(e.string())),
   pushArgs: e.optional(e.array(e.string())),
@@ -35,10 +42,13 @@ export const deploymentLogEnvSchema = e.object({
   envPaths: e.array(e.string()).min(1),
   version: deploymentVersionSchema,
   versionTag: e.optional(e.string()),
-  agentUrls: e.array(e.url()).min(1),
-  preShell: e.optional(e.string()),
-  postShell: e.optional(e.string()),
-});
+  agentUrls: e.array(e.or([
+    e.url(),
+    e.object({
+      url: e.url(),
+    }).extends(e.partial(deploymentLogEnvConfigSchema)),
+  ])).min(1),
+}).extends(deploymentLogEnvConfigSchema);
 
 export const deploymentLogSchema = e.object({
   name: e.string().max(50),
@@ -82,9 +92,9 @@ export const saveDeployment = async (
   );
 };
 
-export const readEnvFiles = async (paths: string[]) =>
+export const readEnvFiles = async (paths?: string[]) =>
   (await Promise.all(
-    paths.map((path) => Deno.readTextFile(path).catch(() => "")),
+    (paths?.map((path) => Deno.readTextFile(path).catch(() => ""))) ?? [],
   )).join("\n").trim();
 
 export const readLocalEnv = async (
@@ -336,18 +346,24 @@ export const deploy = async (
         ImageVersion: ImageVersion,
       };
 
-      const compose = renderTemplate(
-        await Deno.readTextFile(
-          renderTemplate(deployEnv.dockerCompose, templateData),
-        ),
-        templateData,
-      );
+      const getCompose = async (path: string) =>
+        renderTemplate(
+          await Deno.readTextFile(
+            renderTemplate(path, templateData),
+          ),
+          templateData,
+        );
 
-      const env = await readEnvFiles(deployEnv.envPaths.map((path) =>
-        renderTemplate(path, templateData)
-      )) || undefined;
+      const getEnv = async (paths?: string[], prevEnv?: string) => {
+        const overrideEnv = await readEnvFiles(
+          paths?.map((path) => renderTemplate(path, templateData)),
+        ) || undefined;
 
-      const deployedUrls: string[] = [];
+        return [prevEnv, overrideEnv].filter(Boolean).join("\n").trim();
+      };
+
+      const compose = await getCompose(deployEnv.dockerCompose);
+      const env = await getEnv(deployEnv.envPaths);
 
       const preShell = renderTemplate(
         preDeployCommand ?? "",
@@ -368,17 +384,19 @@ export const deploy = async (
         },
       };
 
+      const deployBody = {
+        swarmMode,
+        app: resolvedName,
+        tag: options.deployEnv,
+        compose,
+        env,
+        preShell,
+        postShell,
+      };
+
       const deployPayload: RequestInit = {
         ...basePayload,
-        body: JSON.stringify({
-          swarmMode,
-          app: resolvedName,
-          tag: options.deployEnv,
-          compose,
-          env,
-          preShell,
-          postShell,
-        }),
+        body: JSON.stringify(deployBody),
       };
 
       const rollbackPayload: RequestInit = {
@@ -390,8 +408,26 @@ export const deploy = async (
         }),
       };
 
+      const deployedUrls: string[] = [];
+
       try {
-        for (const url of deployEnv.agentUrls) {
+        for (const target of deployEnv.agentUrls) {
+          let url: string;
+
+          if (typeof target === "string") {
+            url = target;
+          } else {
+            url = target.url;
+
+            deployBody.compose = target.dockerCompose
+              ? await getCompose(target.dockerCompose)
+              : deployBody.compose;
+            deployBody.env = await getEnv(target.envPaths, deployBody.env);
+            deployBody.preShell = target.preShell ?? deployBody.preShell;
+            deployBody.postShell = target.postShell ?? deployBody.postShell;
+            deployPayload.body = JSON.stringify(deployBody);
+          }
+
           console.info("Deploying:", ImageTag, "on:", url);
 
           const res = await fetch(new URL("/deploy", url), deployPayload);

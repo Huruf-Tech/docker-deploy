@@ -1,5 +1,6 @@
 {
     "cSpell.words": [
         "oridune"
-    ]
+    ],
+    "deno.enable": true
 }
