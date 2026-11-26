@@ -339,6 +339,14 @@ export const deploy = async (
     if (!options.skipApply) {
       console.info("Starting deployment...");
 
+      let templateData = {
+        name: resolvedName,
+        environment: options.deployEnv,
+        image: ImageTag,
+        imageName: ImageName,
+        ImageVersion: ImageVersion,
+      };
+
       const getEnv = async (
         paths?: string[],
         prevEnv?: string,
@@ -352,12 +360,8 @@ export const deploy = async (
       };
       const env = await getEnv(deployEnv.envPaths);
 
-      const templateData = {
-        name: resolvedName,
-        environment: options.deployEnv,
-        image: ImageTag,
-        imageName: ImageName,
-        ImageVersion: ImageVersion,
+      templateData = {
+        ...templateData,
         ...(parseEnv(env)),
       };
 
