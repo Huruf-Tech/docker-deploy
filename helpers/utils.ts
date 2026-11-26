@@ -142,7 +142,7 @@ export const renderTemplate = (
   let content = template;
 
   for (const [key, value] of Object.entries(data)) {
-    content = content.replace(`__${key}__`, value);
+    content = content.replaceAll(`__${key}__`, value);
   }
 
   return content;

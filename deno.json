@@ -1,6 +1,6 @@
 {
   "name": "@oridune/docker-deploy",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "exports": {
     ".": "./cli.ts",
     "./server": "./server.ts"
@@ -17,6 +17,7 @@
     "@cliffy/prompt": "jsr:@cliffy/prompt@1.0.0-rc.8",
     "@oridune/validator": "jsr:@oridune/validator@^0.4.10",
     "@std/cli": "jsr:@std/cli@^1.0.23",
+    "@std/dotenv": "jsr:@std/dotenv@^0.225.8",
     "@std/path": "jsr:@std/path@^1.1.2"
   }
 }

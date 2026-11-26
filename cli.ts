@@ -1,6 +1,7 @@
 #!/usr/bin/env -S deno run -A
 
 import { parseArgs as parse } from "@std/cli/parse-args";
+import { parse as parseEnv } from "@std/dotenv";
 import { basename, join } from "@std/path";
 import e, { type inferInput, type inferOutput } from "@oridune/validator";
 
@@ -338,12 +339,26 @@ export const deploy = async (
     if (!options.skipApply) {
       console.info("Starting deployment...");
 
+      const getEnv = async (
+        paths?: string[],
+        prevEnv?: string,
+      ): Promise<string> => {
+        const overrideEnv = await readEnvFiles(
+          paths?.map((path) => renderTemplate(path, templateData)),
+        ) || undefined;
+
+        return [prevEnv, overrideEnv].filter((v) => v !== undefined).join("\n")
+          .trim();
+      };
+      const env = await getEnv(deployEnv.envPaths);
+
       const templateData = {
         name: resolvedName,
         environment: options.deployEnv,
         image: ImageTag,
         imageName: ImageName,
         ImageVersion: ImageVersion,
+        ...(parseEnv(env)),
       };
 
       const getCompose = async (path: string) =>
@@ -354,16 +369,7 @@ export const deploy = async (
           templateData,
         );
 
-      const getEnv = async (paths?: string[], prevEnv?: string) => {
-        const overrideEnv = await readEnvFiles(
-          paths?.map((path) => renderTemplate(path, templateData)),
-        ) || undefined;
-
-        return [prevEnv, overrideEnv].filter(Boolean).join("\n").trim();
-      };
-
       const compose = await getCompose(deployEnv.dockerCompose);
-      const env = await getEnv(deployEnv.envPaths);
 
       const preShell = renderTemplate(
         preDeployCommand ?? "",
