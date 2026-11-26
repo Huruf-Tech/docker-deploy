@@ -123,6 +123,8 @@ export const optsSchema = e.object({
   skipCommit: e.optional(e.boolean()),
 
   secretKey: e.optional(e.string()),
+
+  debug: e.optional(e.boolean()),
 }, { allowUnexpectedProps: true });
 
 export const deploy = async (
@@ -417,6 +419,11 @@ export const deploy = async (
           tag: options.deployEnv,
         }),
       };
+
+      if (options.debug) {
+        console.debug("[debug]:deploy:", deployPayload);
+        console.debug("[debug]:rollback:", rollbackPayload);
+      }
 
       const deployedUrls: string[] = [];
 
